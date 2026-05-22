@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Livello Finale</title>
+<style>
+:root {
+  --bg-top:#0f172a; --bg-bottom:#1e293b;
+  --panel:rgba(15,23,42,.82); --panel-border:rgba(148,163,184,.22);
+  --text:#f8fafc; --muted:#cbd5e1;
+  --accent:#a78bfa; --accent-strong:#7c3aed;
+  --danger:#f87171; --success:#4ade80; --warning:#fdba74;
+  --shadow:0 24px 70px rgba(2,6,23,.45); --overlay:rgba(2,6,23,.76);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%}
+body{
+  margin:0;min-height:100%;display:flex;align-items:center;justify-content:center;
+  padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+          max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  font-family:Georgia,"Times New Roman",serif;color:var(--text);
+  background:radial-gradient(circle at top,rgba(124,58,237,.28),transparent 35%),
+             linear-gradient(160deg,var(--bg-top),var(--bg-bottom));
+  touch-action:manipulation;
+}
+body.is-locked{overflow:hidden}
+.card{
+  position:relative;width:min(100%,960px);padding:32px;border-radius:24px;
+  background:var(--panel);border:1px solid var(--panel-border);
+  box-shadow:var(--shadow);backdrop-filter:blur(12px);
+  overscroll-behavior:contain;
+}
+body.is-locked .card{filter:blur(4px) saturate(.7);pointer-events:none;user-select:none}
+h1,h2{margin-top:0;line-height:1.15}
+h1{font-size:clamp(1.9rem,5vw,3.1rem);margin-bottom:10px}
+h2{font-size:clamp(1.25rem,4vw,1.9rem);margin-bottom:18px}
+p{margin:0 0 12px;color:var(--muted);font-size:1.04rem;line-height:1.6}
+.screen{display:none}
+.screen.active{display:block;animation:fadeIn .35s ease}
+.question{margin:26px 0;padding:20px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.question-title{margin:0 0 14px;color:var(--text);font-size:1.08rem}
+.choices{display:grid;gap:10px}
+.choice{display:flex;align-items:center;gap:12px;min-height:52px;padding:12px 14px;border-radius:14px;cursor:pointer;background:rgba(15,23,42,.55);transition:transform .2s,background .2s}
+.choice:hover{transform:translateX(4px);background:rgba(30,41,59,.95)}
+.choice input{flex:0 0 auto}
+input[type="radio"]{accent-color:var(--accent)}
+.actions{margin-top:26px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+button{
+  border:0;border-radius:999px;padding:14px 24px;min-height:52px;
+  font-size:1rem;font-weight:700;cursor:pointer;color:white;font-family:inherit;
+  background:linear-gradient(135deg,var(--accent),var(--accent-strong));
+  box-shadow:0 14px 30px rgba(124,58,237,.32);transition:transform .2s,opacity .2s;
+}
+button:hover:not(:disabled){transform:translateY(-2px)}
+button:disabled{cursor:not-allowed;opacity:.6;box-shadow:none}
+
+/* ── 3D Room shell ── */
+#room-wrap{
+  margin-top:16px;position:relative;border-radius:18px;overflow:hidden;
+  border:1px solid rgba(167,139,250,.2);
+  box-shadow:0 0 60px rgba(124,58,237,.15);
+  background:#0a0412;
+  aspect-ratio:16/9;max-height:520px;
+}
+#room-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#room-canvas:active{cursor:grabbing}
+/* Tooltip */
+#tooltip{
+  position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+  background:rgba(15,10,30,.88);color:var(--accent);
+  padding:6px 16px;border-radius:20px;font-size:.85rem;
+  border:1px solid rgba(167,139,250,.25);pointer-events:none;
+  white-space:nowrap;opacity:0;transition:opacity .2s;
+}
+#tooltip.show{opacity:1}
+/* View hint */
+#view-hint{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  background:rgba(15,10,30,.75);color:var(--muted);
+  padding:5px 14px;border-radius:14px;font-size:.78rem;
+  border:1px solid rgba(255,255,255,.08);pointer-events:none;
+  white-space:nowrap;
+}
+/* Log bar */
+#room-ui{
+  padding:10px 16px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;
+  background:rgba(8,3,16,.65);border-top:1px solid rgba(167,139,250,.1);
+  border-radius:0 0 18px 18px;
+}
+#room-log{min-height:36px;font-size:.92rem;color:var(--warning);line-height:1.4}
+.inventory{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.inv-label{font-size:.7rem;color:var(--muted);white-space:nowrap}
+.inv-slot{width:40px;height:40px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;font-size:1.2rem;position:relative}
+.inv-slot.has-item{border-color:var(--accent);background:rgba(167,139,250,.1)}
+.inv-slot-lbl{position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);font-size:.48rem;color:var(--muted);white-space:nowrap}
+
+/* Modal */
+.modal-layer{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--overlay);z-index:1000}
+.modal-layer.visible{display:flex;animation:fadeIn .2s ease}
+.modal{width:min(100%,450px);padding:28px;border-radius:22px;background:#111827;border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 80px rgba(0,0,0,.55);text-align:center;max-height:85vh;overflow-y:auto;overscroll-behavior:contain}
+.modal-title{margin:0 0 12px;font-size:1.4rem;color:var(--text)}
+.modal-text{margin:0;color:var(--muted);line-height:1.65;white-space:pre-line;font-size:.96rem}
+.modal-actions{margin-top:20px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.modal.warning .modal-title{color:var(--warning)}
+.modal.error   .modal-title{color:var(--danger)}
+.modal.success .modal-title{color:var(--success)}
+.code-row{display:flex;gap:8px;justify-content:center;margin:14px 0 4px}
+.code-row input{width:50px;height:54px;border-radius:10px;border:2px solid rgba(167,139,250,.4);background:rgba(15,23,42,.85);color:var(--text);font-size:1.5rem;font-weight:700;text-align:center;font-family:Georgia,serif;outline:none;transition:border-color .2s;-moz-appearance:textfield}
+.code-row input:focus{border-color:var(--accent)}
+.code-row input::-webkit-outer-spin-button,.code-row input::-webkit-inner-spin-button{-webkit-appearance:none}
+.symbol-row{display:flex;gap:10px;justify-content:center;margin:12px 0;flex-wrap:wrap}
+.sym-btn{width:52px;height:52px;border-radius:11px;background:rgba(167,139,250,.08);border:2px solid rgba(167,139,250,.2);color:var(--text);font-size:1.45rem;cursor:pointer;transition:background .15s,border-color .15s,transform .1s;min-height:auto;padding:0;font-family:serif}
+.sym-btn:hover{background:rgba(167,139,250,.22);border-color:var(--accent);transform:scale(1.06)}
+.sym-btn:disabled{opacity:.35;cursor:default;transform:none}
+.hint-box{margin-top:12px;padding:10px 14px;border-radius:11px;background:rgba(167,139,250,.07);border:1px solid rgba(167,139,250,.17);font-size:.86rem;color:var(--muted);line-height:1.5;text-align:left}
+.status-line{min-height:20px;font-size:.88rem;text-align:center;margin-top:6px}
+.btn-sec{background:rgba(255,255,255,.08)!important;box-shadow:none!important;color:var(--muted)!important}
+
+/* Lock */
+.lock-overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:rgba(2,6,23,.88);z-index:1100}
+.lock-overlay.visible{display:flex}
+.lock-box{width:min(100%,480px);padding:26px;border-radius:24px;background:rgba(15,23,42,.96);border:1px solid rgba(248,113,113,.32);text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.lock-box h2{margin-bottom:12px;color:var(--danger)}
+.lock-box p{margin-bottom:0}
+.lock-countdown{margin-top:16px;font-size:1.25rem;font-weight:700;color:var(--warning)}
+.lock-bypass{margin-top:20px;display:grid;gap:12px}
+.lock-bypass input{width:100%;min-height:50px;padding:13px 15px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(15,23,42,.82);color:var(--text);font-size:1rem;text-align:center;font-family:inherit}
+.lock-bypass input::placeholder{color:#94a3b8}
+.lock-bypass button{width:100%;min-height:50px}
+
+/* Success */
+.success-stars{font-size:3rem;text-align:center;margin:18px 0;animation:starPop .6s ease both}
+@keyframes starPop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.success-msg{text-align:center;padding:24px;border-radius:20px;background:rgba(74,222,128,.06);border:1px solid rgba(74,222,128,.2);margin:18px 0}
+.success-msg h2{color:var(--success);font-size:clamp(1.4rem,4vw,2.2rem)}
+.success-msg p{color:var(--muted);margin:0;font-size:1.05rem}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:640px){
+  body{align-items:stretch}
+  .card{width:100%;padding:18px 14px;border-radius:20px;align-self:center}
+  .question{padding:14px}.choice{min-height:56px}
+  .actions button,.lock-bypass button{width:100%}
+  .modal,.lock-box{padding:20px 16px}
+  #room-ui{grid-template-columns:1fr}
+  .code-row input{width:42px;height:48px;font-size:1.3rem}
+  .sym-btn{width:46px;height:46px;font-size:1.25rem}
+  /* Room canvas: su mobile usa aspect-ratio più alto per avere più altezza */
+  #room-wrap{aspect-ratio:4/3;max-height:none}
+  /* Inventory più compatta su mobile */
+  .inv-slot{width:36px;height:36px;font-size:1rem}
+  /* Immagini nei modal più compatte */
+  .img-container-modal{height:200px!important}
+  /* Hint tooltip più leggibile */
+  #view-hint{font-size:.72rem;padding:5px 12px}
+  #tooltip{font-size:.82rem;padding:6px 14px}
+  /* Modal actions impilati su mobile */
+  .modal-actions{flex-direction:column;align-items:stretch}
+  .modal-actions button{width:100%}
+  /* Symbol row su mobile: 3 colonne */
+  .symbol-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;justify-items:center}
+  .sym-btn{width:100%;max-width:70px}
+  /* Codice porta */
+  .code-row{gap:6px}
+}
+</style>
+</head>
+<body>
+<main class="card" aria-live="polite">
+
+<!-- QUIZ -->
+<section class="screen active" id="screen-quiz">
+  <h1>Livello Finale</h1>
+  <p>Rispondete correttamente alle due domande per continuare.</p>
+  <div class="question">
+    <h2 class="question-title">1. Che squadra siete?</h2>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="team" value="squadra 1"> Squadra 1</label>
+      <label class="choice"><input type="radio" name="team" value="squadra 2"> Squadra 2</label>
+      <label class="choice"><input type="radio" name="team" value="squadra 3"> Squadra 3</label>
+    </div>
+  </div>
+  <div class="question">
+    <h2 class="question-title">2. A che livello siete arrivati?</h2>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="level" value="livello 1"> Livello 1</label>
+      <label class="choice"><input type="radio" name="level" value="livello 2"> Livello 2</label>
+      <label class="choice"><input type="radio" name="level" value="livello 3"> Livello 3</label>
+      <label class="choice"><input type="radio" name="level" value="livello 4"> Livello 4</label>
+      <label class="choice"><input type="radio" name="level" value="livello 5"> Livello 5</label>
+      <label class="choice"><input type="radio" name="level" value="livello finale"> Livello Finale</label>
+    </div>
+  </div>
+  <div class="actions"><button id="check-quiz">Continua</button></div>
+</section>
+
+<!-- ESCAPE ROOM -->
+<section class="screen" id="screen-riddle">
+  <h1>La Stanza del Mago</h1>
+  <p style="margin-bottom:10px">Siete intrappolati nello studio di un antico mago. <strong>Su smartphone: trascinate con un dito per ruotare, pizzicate per lo zoom</strong>, poi toccate gli oggetti per interagire. Toccate più volte se l'oggetto non risponde subito.</p>
+  <div id="room-wrap">
+    <canvas id="room-canvas"></canvas>
+    <div id="tooltip"></div>
+  </div>
+  <div id="room-ui">
+    <div id="room-log">Guardate attorno. Cliccate gli oggetti per esaminarli.</div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px">
+      <span class="inv-label">Inventario</span>
+      <div class="inventory" id="inventory"></div>
+    </div>
+  </div>
+</section>
+
+<!-- SUCCESS -->
+<section class="screen" id="screen-success">
+  <div class="success-stars">✨🌟⭐🌟✨</div>
+  <div class="success-msg">
+    <h2>Siete Liberi!</h2>
+    <p>Avete risolto tutti gli enigmi della stanza del mago e completato il gioco.<br>Complimenti a tutta la squadra!</p>
+  </div>
+  <p style="text-align:center;margin-top:8px">🎉 Avete completato tutti i livelli. Siete dei veri campioni! 🎉</p>
+</section>
+
+</main>
+
+<!-- Modal -->
+<div class="modal-layer" id="modal-layer" aria-hidden="true">
+  <div class="modal" id="modal-box" role="dialog" aria-modal="true">
+    <h2 class="modal-title" id="modal-title">Titolo</h2>
+    <p class="modal-text" id="modal-text"></p>
+    <div id="modal-puzzle"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<!-- Lock -->
+<div class="lock-overlay" id="lock-overlay">
+  <div class="lock-box">
+    <h2>Blocco attivo</h2>
+    <p id="lock-text">Rilevato comportamento scorretto, avviato blocco di 10 minuti.</p>
+    <div class="lock-countdown" id="lock-countdown"></div>
+    <div class="lock-bypass">
+      <input id="bypass-password" type="password" placeholder="Inserisci password di sblocco">
+      <button id="unlock-button">Sblocca</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+/* ════════════════════════════════════
+   BEHAVIOR LOCK
+════════════════════════════════════ */
+const BLOCK_KEY = "finaleBlockUntil";
+const LOCK_MS   = 10*60*1000;
+let bLockUntil=0,bTimer=null,bShown=false;
+const lockOverlay=document.getElementById("lock-overlay");
+const lockText=document.getElementById("lock-text");
+const lockCD=document.getElementById("lock-countdown");
+const bypassInp=document.getElementById("bypass-password");
+
+function fmt(ms){const s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
+function saveLock(u){bLockUntil=u;localStorage.setItem(BLOCK_KEY,String(u));}
+function clearLock(){bLockUntil=0;bShown=false;localStorage.removeItem(BLOCK_KEY);document.body.classList.remove("is-locked");lockOverlay.classList.remove("visible");hideModal();bypassInp.value="";if(bTimer){clearInterval(bTimer);bTimer=null;}}
+function renderLock(){const r=bLockUntil-Date.now();if(r<=0){clearLock();showModal("Blocco finito","Il blocco è terminato.","success");return;}document.body.classList.add("is-locked");lockOverlay.classList.add("visible");lockCD.textContent="Tempo rimanente: "+fmt(r);}
+function startLock(reason){saveLock(Date.now()+LOCK_MS);lockText.textContent=reason||"Rilevato comportamento scorretto, avviato blocco di 10 minuti.";renderLock();bypassInp.value="";if(bTimer)clearInterval(bTimer);bTimer=setInterval(renderLock,1000);if(!bShown){showModal("Blocco attivo",lockText.textContent,"error",{hideBtn:true});bShown=true;}}
+function restoreLock(){const s=Number(localStorage.getItem(BLOCK_KEY)||"0");if(s>Date.now()){bLockUntil=s;lockText.textContent="Rilevato comportamento scorretto, avviato blocco di 10 minuti.";bypassInp.value="";renderLock();bTimer=setInterval(renderLock,1000);showModal("Blocco attivo",lockText.textContent,"error",{hideBtn:true});bShown=true;}else clearLock();}
+function trigViolation(){if(Date.now()<bLockUntil)return;startLock();}
+function tryBypass(){if(Date.now()>=bLockUntil)return;if(bypassInp.value.trim()==="zebedei"){clearLock();showModal("Blocco disattivato","Password corretta.","success");return;}showModal("Password errata","La password inserita non è corretta.","error");bypassInp.focus();bypassInp.select();}
+document.getElementById("unlock-button").addEventListener("click",tryBypass);
+bypassInp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();tryBypass();}});
+
+/* ════════════════════════════════════
+   SCREENS
+════════════════════════════════════ */
+const screens={quiz:document.getElementById("screen-quiz"),riddle:document.getElementById("screen-riddle"),success:document.getElementById("screen-success")};
+function showScreen(n){Object.values(screens).forEach(s=>s.classList.remove("active"));screens[n].classList.add("active");}
+
+/* ════════════════════════════════════
+   MODAL
+════════════════════════════════════ */
+const mLayer=document.getElementById("modal-layer");
+const mBox=document.getElementById("modal-box");
+const mTitle=document.getElementById("modal-title");
+const mText=document.getElementById("modal-text");
+const mPuzzle=document.getElementById("modal-puzzle");
+const mActs=document.getElementById("modal-actions");
+function hideModal(){mLayer.classList.remove("visible");mLayer.setAttribute("aria-hidden","true");mPuzzle.innerHTML="";mActs.innerHTML="";}
+function showModal(title,text,variant,opts={}){
+  mTitle.textContent=title;mText.textContent=text;
+  mBox.className="modal"+(variant?" "+variant:"");
+  mPuzzle.innerHTML="";mActs.innerHTML="";
+  const b=mkBtn(opts.label||"OK",()=>{hideModal();if(opts.onOk)opts.onOk();});
+  b.hidden=!!opts.hideBtn;mActs.appendChild(b);
+  mLayer.classList.add("visible");mLayer.setAttribute("aria-hidden","false");
+  if(!b.hidden)b.focus();
+}
+mLayer.addEventListener("click",e=>{if(e.target===mLayer){const b=mActs.querySelector("button");if(b&&!b.hidden)b.click();}});
+function mkBtn(lbl,fn,sec=false){const b=document.createElement("button");b.type="button";b.textContent=lbl;if(sec)b.className="btn-sec";b.addEventListener("click",fn);return b;}
+function addClose(){mActs.appendChild(mkBtn("Chiudi",hideModal,true));}
+function stEl(){const d=document.createElement("div");d.className="status-line";return d;}
+function hintEl(h){const d=document.createElement("div");d.className="hint-box";d.innerHTML=h;return d;}
+
+/* ════════════════════════════════════
+   LOG & INVENTORY
+════════════════════════════════════ */
+const roomLog=document.getElementById("room-log");
+const invEl=document.getElementById("inventory");
+function log(m){roomLog.textContent=m;}
+const S={
+  candleTaken:false,candleLit:false,candelabro:false,
+  cabinetOpen:false,hasLens:false,
+  bookRedRead:false,hasRustyKey:false,
+  drawerOpen:false,hasPrism:false,prismUsed:false,
+  scrollRead:false,scrollLens:false,
+  snakeRead:false,snakeLens:false,
+  paintingRead:false,tomeRead:false,tomeLens:false,
+  windowRead:false,doorOpen:false,
+  symSeq:[],
+};
+function renderInv(){
+  invEl.innerHTML="";
+  const items=[
+    {k:"hasRustyKey",  icon:"🗝️",lbl:"Chiave"},
+    {k:"candleTaken",  icon:"🕯️",lbl:"Candela"},
+    {k:"hasPrism",     icon:"🔷",lbl:"Prisma"},
+    {k:"hasLens",      icon:"🔍",lbl:"Lente"},
+  ];
+  let any=false;
+  items.forEach(it=>{
+    if(S[it.k]){any=true;
+      const sl=document.createElement("div");sl.className="inv-slot has-item";sl.textContent=it.icon;
+      const lb=document.createElement("div");lb.className="inv-slot-lbl";lb.textContent=it.lbl;
+      sl.appendChild(lb);invEl.appendChild(sl);}
+  });
+  if(!any){const sl=document.createElement("div");sl.className="inv-slot";invEl.appendChild(sl);}
+}
+renderInv();
+
+/* ════════════════════════════════════
+   THREE.JS SCENE
+════════════════════════════════════ */
+const canvas=document.getElementById("room-canvas");
+const wrap=document.getElementById("room-wrap");
+const tooltip=document.getElementById("tooltip");
+
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ReinhardToneMapping;
+renderer.toneMappingExposure=1.2;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x080210);
+scene.fog=new THREE.Fog(0x080210,14,28);
+
+const camera=new THREE.PerspectiveCamera(60,16/9,.1,60);
+camera.position.set(0,1.6,4.5);
+camera.lookAt(0,1,0);
+
+function resize(){
+  const w=wrap.clientWidth;
+  const isMobile=w<640;
+  const ratio=isMobile?3/4:9/16;
+  const maxH=isMobile?Math.min(window.innerHeight*0.55,400):520;
+  const h=Math.min(w*ratio,maxH);
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+}
+resize();
+window.addEventListener("resize",resize);
+
+// Aggiorna hint in base al dispositivo
+(function(){
+  const hint=document.getElementById("view-hint");
+  if(hint){
+    if('ontouchstart' in window || navigator.maxTouchPoints>0){
+      hint.textContent="👆 Trascina per ruotare · Pizzica per zoom · Tocca gli oggetti";
+    } else {
+      hint.textContent="🖱 Trascina per ruotare · Rotella per zoom · Clicca gli oggetti";
+    }
+  }
+})();
+
+/* ── Orbit controls ── */
+let azimuth=0,polar=0;
+const MIN_POLAR=-0.35,MAX_POLAR=0.5;
+
+function updateCamera(){
+  const r=4.5;
+  camera.position.x=Math.sin(azimuth)*Math.cos(polar)*r;
+  camera.position.y=1.6+Math.sin(polar)*r*0.6;
+  camera.position.z=Math.cos(azimuth)*Math.cos(polar)*r;
+  camera.lookAt(0,1,0);
+}
+
+/* ── Unified touch/pointer input ──
+   Touch: gestisce pinch zoom e drag/tap direttamente via touchstart/move/end.
+   Mouse: usa pointer events.
+   Separazione netta per evitare conflitti su mobile.
+*/
+const CLICK_THRESHOLD = 12;
+const isTouchDevice = ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+
+let _pdown=false,_moved=false,_startX=0,_startY=0,_lastX=0,_lastY=0;
+let _pinching=false,_lastPinch=0,_targetFov=camera.fov;
+
+// Smooth zoom interpolation
+function smoothZoomTick(){
+  const diff = _targetFov - camera.fov;
+  if(Math.abs(diff) > 0.05){
+    camera.fov += diff * 0.18;
+    camera.updateProjectionMatrix();
+  }
+  requestAnimationFrame(smoothZoomTick);
+}
+smoothZoomTick();
+
+if(isTouchDevice){
+  // ── TOUCH DEVICE: gestione completa via Touch Events ──
+  canvas.addEventListener("touchstart",e=>{
+    e.preventDefault();
+    if(e.touches.length===1){
+      _pinching=false;
+      _pdown=true; _moved=false;
+      _startX=_lastX=e.touches[0].clientX;
+      _startY=_lastY=e.touches[0].clientY;
+    } else if(e.touches.length===2){
+      _pinching=true; _pdown=false;
+      _lastPinch=Math.hypot(
+        e.touches[0].clientX-e.touches[1].clientX,
+        e.touches[0].clientY-e.touches[1].clientY
+      );
+    }
+  },{passive:false});
+
+  canvas.addEventListener("touchmove",e=>{
+    e.preventDefault();
+    if(_pinching && e.touches.length===2){
+      const d=Math.hypot(
+        e.touches[0].clientX-e.touches[1].clientX,
+        e.touches[0].clientY-e.touches[1].clientY
+      );
+      const delta = (_lastPinch - d) * 0.12;
+      _targetFov = Math.max(30, Math.min(85, _targetFov + delta));
+      _lastPinch = d;
+    } else if(_pdown && e.touches.length===1){
+      const cx=e.touches[0].clientX, cy=e.touches[0].clientY;
+      const dx=cx-_lastX, dy=cy-_lastY;
+      const totalDist=Math.hypot(cx-_startX, cy-_startY);
+      if(totalDist > CLICK_THRESHOLD) _moved=true;
+      if(_moved){
+        azimuth -= dx*0.005;
+        polar   += dy*0.004;
+        polar   = Math.max(MIN_POLAR,Math.min(MAX_POLAR,polar));
+        azimuth = Math.max(-1.1,Math.min(1.1,azimuth));
+        updateCamera();
+      }
+      _lastX=cx; _lastY=cy;
+    }
+  },{passive:false});
+
+  canvas.addEventListener("touchend",e=>{
+    if(e.touches.length < 2) _pinching=false;
+    if(e.touches.length === 0){
+      if(_pdown && !_moved){
+        // Tap: usa le coordinate dell'ultimo touch
+        const t = e.changedTouches[0];
+        rayCast(t.clientX, t.clientY);
+      }
+      _pdown=false;
+    }
+  },{passive:true});
+
+  canvas.addEventListener("touchcancel",()=>{ _pdown=false; _pinching=false; },{passive:true});
+
+} else {
+  // ── MOUSE: pointer events ──
+  canvas.addEventListener("pointerdown",e=>{
+    canvas.setPointerCapture(e.pointerId);
+    _pdown=true; _moved=false;
+    _startX=_lastX=e.clientX; _startY=_lastY=e.clientY;
+  },{passive:false});
+
+  canvas.addEventListener("pointermove",e=>{
+    if(!_pdown) return;
+    const dx=e.clientX-_lastX, dy=e.clientY-_lastY;
+    if(Math.hypot(e.clientX-_startX, e.clientY-_startY) > CLICK_THRESHOLD) _moved=true;
+    if(_moved){
+      azimuth -= dx*0.005;
+      polar   += dy*0.004;
+      polar   = Math.max(MIN_POLAR,Math.min(MAX_POLAR,polar));
+      azimuth = Math.max(-1.1,Math.min(1.1,azimuth));
+      updateCamera();
+    }
+    _lastX=e.clientX; _lastY=e.clientY;
+  },{passive:false});
+
+  canvas.addEventListener("pointerup",e=>{
+    if(!_pdown) return;
+    _pdown=false;
+    if(!_moved) rayCast(e.clientX, e.clientY);
+  },{passive:false});
+
+  canvas.addEventListener("pointercancel",()=>{ _pdown=false; },{passive:true});
+
+  canvas.addEventListener("wheel",e=>{
+    e.preventDefault();
+    _targetFov = Math.max(30, Math.min(85, _targetFov + e.deltaY * 0.05));
+  },{passive:false});
+}
+
+/* ── Materials helper ── */
+function mat(color,roughness=.9,metalness=0,emissive=0x000000,emissiveI=0){
+  return new THREE.MeshStandardMaterial({color,roughness,metalness,emissive,emissiveIntensity:emissiveI});
+}
+const G=THREE.BoxGeometry;
+
+/* ── Canvas texture helper (for readable text/symbols on 3D planes) ── */
+function makeTextTexture(lines,opts={}){
+  const W=opts.w||256,H=opts.h||256;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const ctx=cv.getContext("2d");
+  ctx.fillStyle=opts.bg||"rgba(0,0,0,0)";ctx.fillRect(0,0,W,H);
+  if(opts.border){ctx.strokeStyle=opts.border;ctx.lineWidth=opts.borderW||3;ctx.strokeRect(4,4,W-8,H-8);}
+  lines.forEach((ln,i)=>{
+    ctx.font=ln.font||(opts.font||"bold 48px serif");
+    ctx.fillStyle=ln.color||opts.color||"#c8aaff";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    const totalH=lines.length*(ln.size||opts.lineH||56);
+    const startY=(H-totalH)/2+(ln.size||opts.lineH||56)*(i+.5);
+    ctx.fillText(ln.text,W/2,startY);
+  });
+  const tex=new THREE.CanvasTexture(cv);
+  tex.needsUpdate=true;
+  return tex;
+}
+
+/* ── ROOM GEOMETRY ── */
+// Floor
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(12,10),mat(0x1a1035,.95));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+// Rug
+const rug=new THREE.Mesh(new THREE.PlaneGeometry(5,3),mat(0x3a1060,.9));
+rug.rotation.x=-Math.PI/2;rug.position.set(0,.001,1);scene.add(rug);
+// Back wall
+const backW=new THREE.Mesh(new THREE.PlaneGeometry(12,5),mat(0x15082a,.95));
+backW.position.set(0,2.5,-4);backW.receiveShadow=true;scene.add(backW);
+// Left wall
+const leftW=new THREE.Mesh(new THREE.PlaneGeometry(10,5),mat(0x100620,.95));
+leftW.rotation.y=Math.PI/2;leftW.position.set(-5,2.5,0);leftW.receiveShadow=true;scene.add(leftW);
+// Right wall
+const rightW=new THREE.Mesh(new THREE.PlaneGeometry(10,5),mat(0x100620,.95));
+rightW.rotation.y=-Math.PI/2;rightW.position.set(5,2.5,0);rightW.receiveShadow=true;scene.add(rightW);
+// Ceiling
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(12,10),mat(0x0a0318,.95));
+ceil.rotation.x=Math.PI/2;ceil.position.set(0,5,0);scene.add(ceil);
+
+/* ── LIGHTS ── */
+const ambLight=new THREE.AmbientLight(0x1a0835,0.6);scene.add(ambLight);
+// Fire point light (warm orange)
+const fireLight=new THREE.PointLight(0xff6a00,3,8);
+fireLight.position.set(0,1,-3.2);fireLight.castShadow=true;
+fireLight.shadow.mapSize.set(512,512);scene.add(fireLight);
+// Candelabro light (off by default)
+const candLight=new THREE.PointLight(0xffd070,0,5);
+candLight.position.set(0,3.55,-2.7);scene.add(candLight);
+// Desk candle light
+const deskCandLight=new THREE.PointLight(0xffaa40,0,4);
+deskCandLight.position.set(2.6,1.6,-.5);scene.add(deskCandLight);
+// Subtle fill
+
+/* ── FIREPLACE (back wall center) ── */
+// Stone surround
+const fpGroup=new THREE.Group();fpGroup.position.set(0,0,-3.95);
+const fpOuter=new THREE.Mesh(new G(2.6,2.8,.3),mat(0x2e1f42,.9));fpOuter.position.set(0,1.4,0);fpOuter.castShadow=true;fpGroup.add(fpOuter);
+// Arch opening (carved out visual — dark box)
+const fpArch=new THREE.Mesh(new G(1.6,1.8,.35),mat(0x050210,.9));fpArch.position.set(0,.9,.01);fpGroup.add(fpArch);
+// Mantel shelf
+const mantel=new THREE.Mesh(new G(3,.12,.5),mat(0x3d2855,.85,.1));mantel.position.set(0,2.82,.1);mantel.castShadow=true;fpGroup.add(mantel);
+// Pillars
+const pilL=new THREE.Mesh(new G(.28,2.8,.32),mat(0x3a2055,.9));pilL.position.set(-1.16,1.4,0);fpGroup.add(pilL);
+const pilR=new THREE.Mesh(new G(.28,2.8,.32),mat(0x3a2055,.9));pilR.position.set( 1.16,1.4,0);fpGroup.add(pilR);
+scene.add(fpGroup);
+
+// Fire particles (simple planes in arch, no animation outside)
+const fireGeo=new THREE.PlaneGeometry(.9,1.1);
+const fireMat=new THREE.MeshBasicMaterial({color:0xff6000,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false});
+const fireMesh=new THREE.Mesh(fireGeo,fireMat);fireMesh.position.set(0,.45,-3.62);scene.add(fireMesh);
+const fireMat2=new THREE.MeshBasicMaterial({color:0xffcc00,transparent:true,opacity:.7,side:THREE.DoubleSide,depthWrite:false});
+const fireMesh2=new THREE.Mesh(new THREE.PlaneGeometry(.5,.75),fireMat2);fireMesh2.position.set(0,.5,-3.60);scene.add(fireMesh2);
+
+/* ── SKULL on mantel ── */
+const skullGroup=new THREE.Group();skullGroup.position.set(-.7,3.02,-3.68);
+const skullBody=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),mat(0xd0c8b0,.8));skullGroup.add(skullBody);
+const skullJaw=new THREE.Mesh(new G(.2,.08,.14),mat(0xc0b8a0,.8));skullJaw.position.set(0,-.1,0);skullGroup.add(skullJaw);
+const eyeL=new THREE.Mesh(new THREE.SphereGeometry(.038,8,6),mat(0x0a0415,.1));eyeL.position.set(-.045,.02,.1);skullGroup.add(eyeL);
+const eyeR=new THREE.Mesh(new THREE.SphereGeometry(.038,8,6),mat(0x0a0415,.1));eyeR.position.set( .045,.02,.1);skullGroup.add(eyeR);
+scene.add(skullGroup);
+
+/* ── CANDLE on mantel ── */
+
+
+/* ── BOOKSHELF (REWORK + LIBRI SPECIALI) ── */
+const bsGroup = new THREE.Group();
+bsGroup.position.set(-3.5,0,-3.7);
+
+// struttura
+const bsBody = new THREE.Mesh(
+  new G(1.9,3.4,.5),
+  mat(0x3a1e08,.9)
+);
+bsBody.position.set(0,1.7,0);
+bsBody.castShadow = true;
+bsGroup.add(bsBody);
+
+// mensole
+const SHELF_Y=[.55,1.3,2.05,2.8];
+
+SHELF_Y.forEach(y=>{
+  const sh=new THREE.Mesh(
+    new G(1.85,.1,.48),
+    mat(0x7a4a18,.85)
+  );
+  sh.position.set(0,y,.08);
+  bsGroup.add(sh);
+});
+
+// funzione libro
+function createBook(x, baseY, w, h, color, glowing=false){
+
+  const depth = 0.42;
+
+  const emissive = glowing ? 0x222244 : 0x000000;
+  const emI = glowing ? 0.25 : 0;
+
+  const book = new THREE.Mesh(
+    new G(w,h,depth),
+    mat(color,.95,0,emissive,emI)
+  );
+
+  book.position.set(
+    x + w/2,
+    baseY + h/2 + 0.06,
+    0.18 + Math.random()*0.08
+  );
+
+  book.rotation.z = (Math.random()-0.5)*0.08;
+  book.castShadow = true;
+
+  bsGroup.add(book);
+
+  // pagine
+  const pages = new THREE.Mesh(
+    new G(w*0.9,0.015,depth*0.9),
+    mat(0xd8d2c4,.8)
+  );
+  pages.position.set(
+    book.position.x,
+    baseY + h + 0.04,
+    book.position.z
+  );
+  bsGroup.add(pages);
+
+  return book;
+}
+
+// colori base
+const colors = [
+  0x5b2c2c, 0x2c3e50, 0x6b4226,
+  0x3d405b, 0x264653, 0x4a4e69
+];
+
+let redBook = null;
+let astroBook = null;
+
+/* ── LIBRO ASTRONOMIA (FORZATO) ── */
+// shelf 0 = basso, sinistra
+astroBook = createBook(
+  -0.8,        // sinistra
+  SHELF_Y[0],  // basso
+  0.28,        // più largo
+  0.8,         // più alto
+  0x1a1a3a,    // blu scuro
+  true
+);
+
+// lo rendiamo più “importante”
+astroBook.scale.x = 1.1;
+astroBook.rotation.z = -0.05;
+
+/* ── GENERAZIONE LIBRI NORMALI ── */
+SHELF_Y.forEach((y, shelfIndex)=>{
+
+  let x = -0.8;
+
+  // salta spazio occupato dall'astro book
+  if(shelfIndex === 0){
+    x = -0.45;
+  }
+
+  while(x < 0.75){
+
+    const w = 0.08 + Math.random()*0.08;
+    const h = 0.6 + Math.random()*0.25;
+    const color = colors[Math.floor(Math.random()*colors.length)];
+
+    const book = createBook(x, y, w, h, color, false);
+
+    // inserisci UNA volta il libro rosso
+    if(!redBook && shelfIndex === 2 && Math.random() < 0.2){
+      book.material.color.set(0x8b0000);
+      book.material.emissive.set(0xff2200);
+      book.material.emissiveIntensity = 0.3;
+      redBook = book;
+    }
+
+    x += w + 0.015 + Math.random()*0.02;
+  }
+
+});
+
+/* fallback sicurezza: se il rosso non è spawnato */
+if(!redBook){
+  redBook = createBook(
+    -0.2,
+    SHELF_Y[1],
+    0.14,
+    0.75,
+    0x8b0000,
+    true
+  );
+}
+
+scene.add(bsGroup);
+
+/* ── CANDELABRO (back wall center-left, between bookshelf and fireplace) ── */
+// Placed at x=-0.5 — well clear of window (x=-3.0) and fireplace (x=0)
+const cGroup=new THREE.Group();cGroup.position.set(0,3.55,-3);
+// Wall bracket
+const cBracket=new THREE.Mesh(new G(.06,.06,.18),mat(0x5a3010,.7,.3));cBracket.position.set(0,0,.08);cGroup.add(cBracket);
+// Vertical pole
+const cPole=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.55,8),mat(0x7a4818,.7,.4));cPole.position.y=.02;cGroup.add(cPole);
+// Horizontal arms
+[[-1,-.18,.08],[1,.18,.08],[0,0,.26]].forEach(([dir,cx,cy])=>{
+  const arm=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.28+Math.abs(cx)*.1,6),mat(0x7a4818,.7,.4));
+  arm.rotation.z=Math.PI/2; arm.position.set(cx/2,cy,0); cGroup.add(arm);
+  // Cup
+  const cup=new THREE.Mesh(new THREE.CylinderGeometry(.045,.03,.04,8),mat(0x9a6020,.6,.3));
+  cup.position.set(cx,cy,0); cGroup.add(cup);
+  // Candle wax
+  const wax=new THREE.Mesh(new THREE.CylinderGeometry(.028,.028,.2,8),mat(0xf0e8d0,.7));
+  wax.position.set(cx,cy+.12,0); cGroup.add(wax);
+});
+// Decorative curls (flattened tori)
+[-1,1].forEach(s=>{
+  const curl=new THREE.Mesh(new THREE.TorusGeometry(.06,.01,6,12,Math.PI*.7),mat(0x8a5820,.6,.3));
+  curl.rotation.z=s*0.5; curl.position.set(s*.1,-.05,0); cGroup.add(curl);
+});
+// Flames (hidden until lit)
+const cFlames=[];
+[[-0.18,.25],[0.18,.25],[0,.43]].forEach(([cx,cy])=>{
+  // Outer glow sphere
+  const flg=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),new THREE.MeshBasicMaterial({color:0xff7700,transparent:true,opacity:0,depthWrite:false}));
+  flg.position.set(cx,cy,0); cGroup.add(flg); cFlames.push(flg);
+  // Inner bright core
+  const fl=new THREE.Mesh(new THREE.SphereGeometry(.022,8,6),new THREE.MeshBasicMaterial({color:0xffee44,transparent:true,opacity:0,depthWrite:false}));
+  fl.position.set(cx,cy,0); cGroup.add(fl); cFlames.push(fl);
+});
+scene.add(cGroup);
+
+/* ── WINDOW — CIELO NOTTURNO REALE ── */
+// Costruiamo una texture canvas ricca con cielo notturno, luna e stelle
+(function(){
+  // — Texture cielo notturno —
+  const W = 512, H = 512;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+
+  // Gradiente cielo notturno (più scuro in alto, leggermente più caldo in basso)
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrad.addColorStop(0,   '#00010a');
+  skyGrad.addColorStop(0.4, '#010418');
+  skyGrad.addColorStop(0.75,'#04082e');
+  skyGrad.addColorStop(1,   '#08102a');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // — Nebulosa / Via Lattea (fascia diffusa) —
+  const nebula = ctx.createRadialGradient(W*0.35, H*0.55, 20, W*0.35, H*0.55, 180);
+  nebula.addColorStop(0, 'rgba(80,60,160,0.18)');
+  nebula.addColorStop(0.5,'rgba(40,30,100,0.08)');
+  nebula.addColorStop(1,  'rgba(0,0,0,0)');
+  ctx.fillStyle = nebula;
+  ctx.fillRect(0, 0, W, H);
+
+  // — Stelle (a più livelli di luminosità) —
+  const rng = (min, max) => min + Math.random() * (max - min);
+  // Stelle faint (piccole, tante)
+  for (let i = 0; i < 280; i++) {
+    const x = rng(0, W), y = rng(0, H * 0.92);
+    const r = rng(0.4, 1.0);
+    const a = rng(0.2, 0.55);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(200,210,255,${a})`;
+    ctx.fill();
+  }
+  // Stelle medie (bianco-azzurre)
+  for (let i = 0; i < 60; i++) {
+    const x = rng(0, W), y = rng(0, H * 0.88);
+    const r = rng(0.8, 1.6);
+    const a = rng(0.5, 0.9);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(220,230,255,${a})`;
+    ctx.fill();
+    // Piccolo alone per stelle più grandi
+    if (r > 1.2) {
+      ctx.beginPath();
+      ctx.arc(x, y, r * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(180,200,255,0.06)`;
+      ctx.fill();
+    }
+  }
+  // Stelle brillanti (rare, con raggi a croce)
+  for (let i = 0; i < 8; i++) {
+    const x = rng(30, W - 60), y = rng(20, H * 0.75);
+    const r = rng(1.5, 2.5);
+    // Nucleo
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,248,220,0.95)';
+    ctx.fill();
+    // Alone diffuso
+    ctx.beginPath();
+    ctx.arc(x, y, r * 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(200,210,255,0.12)';
+    ctx.fill();
+    // Raggetti a croce (diffraction spike)
+    ctx.strokeStyle = 'rgba(220,230,255,0.3)';
+    ctx.lineWidth = 0.5;
+    [0, Math.PI/2].forEach(angle => {
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(angle) * r * 5, y + Math.sin(angle) * r * 5);
+      ctx.lineTo(x - Math.cos(angle) * r * 5, y - Math.sin(angle) * r * 5);
+      ctx.stroke();
+    });
+  }
+
+  // — Luna piena —
+  const moonX = W * 0.72, moonY = H * 0.28, moonR = 52;
+  // Alone esterno (più caldo, tipo umidità)
+  const lunarHalo = ctx.createRadialGradient(moonX, moonY, moonR, moonX, moonY, moonR * 3.5);
+  lunarHalo.addColorStop(0,   'rgba(200,210,150,0.18)');
+  lunarHalo.addColorStop(0.4, 'rgba(180,200,120,0.08)');
+  lunarHalo.addColorStop(1,   'rgba(0,0,0,0)');
+  ctx.fillStyle = lunarHalo;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, moonR * 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Corpo luna (gradiente crema-bianco)
+  const moonGrad = ctx.createRadialGradient(
+    moonX - moonR * 0.25, moonY - moonR * 0.2, 2,
+    moonX, moonY, moonR
+  );
+  moonGrad.addColorStop(0,   '#fffef0');
+  moonGrad.addColorStop(0.4, '#fff8d0');
+  moonGrad.addColorStop(0.75,'#f0e8b0');
+  moonGrad.addColorStop(1,   '#ddd098');
+  ctx.fillStyle = moonGrad;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crateri lunari (piccoli, realistici)
+  const craters = [
+    {dx:-0.3, dy:-0.1, r:0.12}, {dx:0.15, dy:0.3, r:0.08},
+    {dx:-0.1, dy:0.35, r:0.06}, {dx:0.35, dy:-0.2, r:0.07},
+    {dx:-0.4, dy:0.25, r:0.05}, {dx:0.1, dy:-0.35, r:0.09},
+    {dx:0.3, dy:0.1, r:0.05},
+  ];
+  craters.forEach(c => {
+    const cx = moonX + c.dx * moonR, cy = moonY + c.dy * moonR, cr = c.r * moonR;
+    // Bordo crateri (ombra)
+    ctx.beginPath(); ctx.arc(cx + cr*0.15, cy + cr*0.15, cr, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(100,90,60,0.25)'; ctx.fill();
+    // Fondo cratere
+    ctx.beginPath(); ctx.arc(cx, cy, cr * 0.85, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(180,168,130,0.4)'; ctx.fill();
+  });
+
+  // Sottile zona terminatore (lato notte)
+  const terminator = ctx.createLinearGradient(
+    moonX - moonR * 0.1, moonY, moonX + moonR * 0.8, moonY
+  );
+  terminator.addColorStop(0, 'rgba(0,0,0,0)');
+  terminator.addColorStop(0.8, 'rgba(0,0,0,0)');
+  terminator.addColorStop(1, 'rgba(0,0,15,0.12)');
+  ctx.fillStyle = terminator;
+  ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, Math.PI*2); ctx.fill();
+
+  // — Nuvole sottili (cirri) —
+  ctx.globalAlpha = 0.07;
+  for (let nc = 0; nc < 3; nc++) {
+    const cx2 = rng(50, W-50), cy2 = rng(H*0.55, H*0.85);
+    const cg = ctx.createLinearGradient(cx2-80, cy2, cx2+80, cy2+20);
+    cg.addColorStop(0, 'rgba(180,190,220,0)');
+    cg.addColorStop(0.5,'rgba(180,190,220,1)');
+    cg.addColorStop(1, 'rgba(180,190,220,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.ellipse(cx2, cy2, rng(60,110), rng(8,16), rng(-0.2,0.2), 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // — Riflesso luna sull'acqua in basso (atmosfera) —
+  const reflGrad = ctx.createLinearGradient(moonX - 30, H*0.82, moonX + 30, H);
+  reflGrad.addColorStop(0, 'rgba(200,210,150,0.0)');
+  reflGrad.addColorStop(0.3,'rgba(200,210,150,0.06)');
+  reflGrad.addColorStop(1, 'rgba(200,210,150,0.0)');
+  ctx.fillStyle = reflGrad;
+  ctx.fillRect(moonX - 40, H * 0.82, 80, H * 0.18);
+
+  // Crea texture Three.js
+  const nightTex = new THREE.CanvasTexture(cv);
+  nightTex.needsUpdate = true;
+
+  // — Costruzione gruppo finestra —
+  const winGroup = new THREE.Group();
+  winGroup.position.set(-4.88, 2.8, 1.0);
+  winGroup.rotation.y = Math.PI / 2;
+
+  // Pannello cielo notturno (posizionato DAVANTI alla parete, con renderOrder alto)
+  const skyPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92, 0.82),
+    new THREE.MeshBasicMaterial({
+      map: nightTex,
+      depthWrite: true,
+      toneMapped: false,
+    })
+  );
+  skyPanel.position.set(0, 0, 0.02); // leggermente in avanti rispetto al frame
+  skyPanel.renderOrder = 1;
+  winGroup.add(skyPanel);
+
+  // Frame esterno (legno/pietra scura)
+const frameMat2 = mat(0x1e1030, 0.92);
+
+// top
+{
+  const m = new THREE.Mesh(new G(1.16, 0.1, 0.18), frameMat2);
+  m.position.set(0, 0.46, 0);
+  winGroup.add(m);
+}
+
+// bottom
+{
+  const m = new THREE.Mesh(new G(1.16, 0.1, 0.18), frameMat2);
+  m.position.set(0, -0.46, 0);
+  winGroup.add(m);
+}
+
+// left
+{
+  const m = new THREE.Mesh(new G(0.1, 1.02, 0.18), frameMat2);
+  m.position.set(-0.53, 0, 0);
+  winGroup.add(m);
+}
+
+// right
+{
+  const m = new THREE.Mesh(new G(0.1, 1.02, 0.18), frameMat2);
+  m.position.set(0.53, 0, 0);
+  winGroup.add(m);
+}
+
+ // Profondità interna del vano finestra
+const embrasureMat = mat(0x120820, 0.95);
+
+// top inner
+{
+  const m = new THREE.Mesh(new G(1.0, 0.06, 0.35), embrasureMat);
+  m.position.set(0, 0.44, -0.12);
+  winGroup.add(m);
+}
+
+// bottom inner
+{
+  const m = new THREE.Mesh(new G(1.0, 0.06, 0.35), embrasureMat);
+  m.position.set(0, -0.44, -0.12);
+  winGroup.add(m);
+}
+
+// left inner
+{
+  const m = new THREE.Mesh(new G(0.06, 0.92, 0.35), embrasureMat);
+  m.position.set(-0.51, 0, -0.12);
+  winGroup.add(m);
+}
+
+// right inner
+{
+  const m = new THREE.Mesh(new G(0.06, 0.92, 0.35), embrasureMat);
+  m.position.set(0.51, 0, -0.12);
+  winGroup.add(m);
+}
+
+  // Traversa orizzontale finestra (croce)
+  const barMat = mat(0x28163c, 0.85);
+  const crossH = new THREE.Mesh(new G(0.9, 0.038, 0.05), barMat);
+  crossH.position.set(0, 0.06, 0.04);
+  winGroup.add(crossH);
+  // Traversa verticale
+  const crossV2 = new THREE.Mesh(new G(0.038, 0.82, 0.05), barMat);
+  crossV2.position.set(0, 0, 0.04);
+  winGroup.add(crossV2);
+
+  // Davanzale (sporgente verso l'interno della stanza)
+  const sill = new THREE.Mesh(new G(1.22, 0.07, 0.28), mat(0x1c1030, 0.8, 0.05));
+  sill.position.set(0, -0.49, 0.07);
+  winGroup.add(sill);
+
+  // Luce luna (fredda, bluastra, filtra dall'esterno)
+  const moonLight = new THREE.PointLight(0x7088cc, 0.9, 7, 1.8);
+  moonLight.position.set(0, 0.1, 0.5); // un po' all'interno della stanza
+  winGroup.add(moonLight);
+
+  // SpotLight che proietta il pattern della croce sul pavimento/parete
+  const winSpot = new THREE.SpotLight(0x4455aa, 0.5, 5, Math.PI / 9, 0.8, 2);
+  winSpot.position.set(0, 0, 0.3);
+  winSpot.target.position.set(0.6, -1.5, 3);
+  winGroup.add(winSpot);
+  winGroup.add(winSpot.target);
+
+  scene.add(winGroup);
+
+  // Rendiamo winGroup accessibile per l'interactables registry
+  window._winGroup = winGroup;
+})();
+
+/* ── TERRARIUM (floor, left-center) ── */
+const terGroup=new THREE.Group();terGroup.position.set(-1.3,.0,-1.0);
+const terBody=new THREE.Mesh(new G(1.2,.6,.7),mat(0x0a1a0a,.9));terBody.position.y=.3;terBody.castShadow=true;terGroup.add(terBody);
+const terGlass=new THREE.Mesh(new G(1.16,.56,.66),new THREE.MeshStandardMaterial({color:0x80ff80,transparent:true,opacity:.07,roughness:.05}));terGlass.position.y=.3;terGroup.add(terGlass);
+const terLid=new THREE.Mesh(new G(1.22,.06,.72),mat(0x2a4a1a,.8));terLid.position.y=.63;terGroup.add(terLid);
+// Snake coils (torus segments)
+const snakeMat=mat(0x2d8a2d,.8);
+[-.3,0,.3].forEach((x,i)=>{
+  const coil=new THREE.Mesh(new THREE.TorusGeometry(.15,.04,6,12,Math.PI),snakeMat);
+  coil.rotation.x=Math.PI/2;coil.position.set(x,.18,0);
+  coil.rotation.z=i%2===0?0:Math.PI;terGroup.add(coil);
+});
+// Snake head
+const snakeHead=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),snakeMat);snakeHead.position.set(-.42,.18,.05);terGroup.add(snakeHead);
+// Label
+const terLabel=new THREE.Mesh(new G(.8,.1,.02),mat(0x0a1a0a,.9,0,0x00aa00,.15));terLabel.position.set(0,.04,.37);terGroup.add(terLabel);
+scene.add(terGroup);
+
+/* ── DESK (right side) ── */
+const deskGroup=new THREE.Group();deskGroup.position.set(2.6,.0,.4);
+const deskTop=new THREE.Mesh(new G(1.8,.08,.9),mat(0x6a3a10,.7,.05));deskTop.position.y=.88;deskTop.castShadow=true;deskGroup.add(deskTop);
+const deskBody=new THREE.Mesh(new G(1.72,.5,.82),mat(0x4a2808,.9));deskBody.position.y=.6;deskGroup.add(deskBody);
+// Drawer front
+const drawer=new THREE.Mesh(new G(1.6,.28,.04),mat(0x3e2008,.9));drawer.position.set(0,.62,.44);deskGroup.add(drawer);
+const drawerHandle=new THREE.Mesh(new THREE.TorusGeometry(.06,.018,6,10),mat(0xb89040,.5,.6));drawerHandle.position.set(0,.62,.48);drawerHandle.rotation.x=Math.PI/2;deskGroup.add(drawerHandle);
+// Legs
+[[-0.75,0,-0.35],[.75,0,-0.35],[-0.75,0,.35],[.75,0,.35]].forEach(([x,_,z])=>{
+  const leg=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.84,6),mat(0x2e1604,.9));
+  leg.position.set(x,.42,z);deskGroup.add(leg);
+});
+// Scroll on desk
+const scroll=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.45,8),mat(0xd4b87a,.7));
+scroll.rotation.z=Math.PI/2;scroll.position.set(-.5,.94,.1);deskGroup.add(scroll);
+// Inkwell
+const inkwell=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.1,8),mat(0x1a1a2e,.3,.3));
+inkwell.position.set(.5,.93,.05);deskGroup.add(inkwell);
+// Quill
+const quill=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.28,6),mat(0xd4c890,.6));
+quill.rotation.z=.3;quill.position.set(.5,.98,.05);deskGroup.add(quill);
+// Prism (hidden)
+const prismGeo=new THREE.ConeGeometry(.1,.22,3);
+const prismMat=new THREE.MeshStandardMaterial({color:0xa080ff,transparent:true,opacity:.7,roughness:.05,metalness:.1});
+const prism=new THREE.Mesh(prismGeo,prismMat);
+prism.position.set(.1,.96,-.1);prism.rotation.y=Math.PI/6;prism.visible=false;
+deskGroup.add(prism);
+scene.add(deskGroup);
+
+/* Desk candle (on desk surface) */
+const dCandGroup=new THREE.Group();dCandGroup.position.set(2.6,.93,0.3);
+const dCandBody=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.19,8),mat(0xf0e8d0,.7));dCandBody.position.y=.095;dCandGroup.add(dCandBody);
+const dHolder=new THREE.Mesh(new THREE.CylinderGeometry(.07,.055,.03,8),mat(0xb89040,.5,.6));dCandGroup.add(dHolder);
+const dFlame=new THREE.Mesh(new THREE.SphereGeometry(.026,8,6),new THREE.MeshBasicMaterial({color:0xffdd00,transparent:true,opacity:0}));
+dFlame.position.y=.22;dCandGroup.add(dFlame);
+const dFlameG=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),new THREE.MeshBasicMaterial({color:0xff8800,transparent:true,opacity:0}));
+dFlameG.position.y=.22;dCandGroup.add(dFlameG);
+scene.add(dCandGroup);
+
+/* ── PAINTING (right back wall — clock) ── */
+const paintGroup=new THREE.Group();paintGroup.position.set(3.5,2.4,-3.85);
+const paintFrame=new THREE.Mesh(new G(1.1,1.3,.08),mat(0x3a1848,.9,.1));paintGroup.add(paintFrame);
+const paintCanvas=new THREE.Mesh(new G(.95,1.15,.04),mat(0x0a0415,.9));paintCanvas.position.z=.03;paintGroup.add(paintCanvas);
+// Clock face
+const clockFace=new THREE.Mesh(new THREE.CircleGeometry(.38,32),mat(0x0c0620,.9,0,0x2020ff,.05));clockFace.position.set(0,0,.06);paintGroup.add(clockFace);
+// Hour marks
+for(let i=0;i<12;i++){
+  const a=i/12*Math.PI*2;
+  const m=new THREE.Mesh(new G(.02,.07,.01),mat(0xb0a0d0,.8));
+  m.position.set(Math.sin(a)*.32,Math.cos(a)*.32,.07);
+  m.rotation.z=-a;paintGroup.add(m);
+}
+// Hands (stopped at 9:00 → hour = 9)
+const hourHand=new THREE.Mesh(new G(.02,.22,.01),mat(0xe0d0ff,.9));
+hourHand.position.set(.11,.0,.08);hourHand.rotation.z=-Math.PI/2;paintGroup.add(hourHand);
+const minHand=new THREE.Mesh(new G(.015,.3,.01),mat(0xc0b0f0,.8));
+minHand.position.set(0,.15,.08);paintGroup.add(minHand);
+scene.add(paintGroup);
+
+/* ── CABINET (right wall) ── */
+const cabGroup=new THREE.Group();cabGroup.position.set(4.4,.0,-1.5);cabGroup.rotation.y=-Math.PI/2;
+const cabBody=new THREE.Mesh(new G(1.8,3.2,.5),mat(0x3a1e08,.9));cabBody.position.y=1.6;cabBody.castShadow=true;cabGroup.add(cabBody);
+// Doors
+const cabDoorL=new THREE.Mesh(new G(.86,3.0,.06),mat(0x4a2a10,.85));cabDoorL.position.set(-.46,1.6,.28);cabGroup.add(cabDoorL);
+const cabDoorR=new THREE.Mesh(new G(.86,3.0,.06),mat(0x4a2a10,.85));cabDoorR.position.set( .46,1.6,.28);cabGroup.add(cabDoorR);
+// Lock
+const cabLock=new THREE.Mesh(new G(.14,.14,.08),mat(0x777777,.4,.6));cabLock.position.set(0,1.6,.34);cabGroup.add(cabLock);
+scene.add(cabGroup);
+
+/* ── DOOR (left wall) ── */
+const doorGroup=new THREE.Group();doorGroup.position.set(-4.4,.0,-.5);doorGroup.rotation.y=Math.PI/2;
+const doorFrame=new THREE.Mesh(new G(1.4,3.4,.1),mat(0x2a1040,.9));doorFrame.position.y=1.7;doorGroup.add(doorFrame);
+const doorPanel=new THREE.Mesh(new G(1.2,3.2,.06),mat(0x1e0e30,.85));doorPanel.position.set(0,1.7,.03);doorGroup.add(doorPanel);
+// Upper decorative inset
+const insetU=new THREE.Mesh(new G(1.0,1.3,.03),mat(0x180c28,.9));insetU.position.set(0,2.5,.05);doorGroup.add(insetU);
+const insetL=new THREE.Mesh(new G(1.0,1.4,.03),mat(0x180c28,.9));insetL.position.set(0,.95,.05);doorGroup.add(insetL);
+// Knob
+const knob=new THREE.Mesh(new THREE.SphereGeometry(.07,12,8),mat(0xd4a820,.2,.8));knob.position.set(.42,1.7,.1);doorGroup.add(knob);
+// Keyhole
+const keyhole=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.05,8),mat(0x0a0415,.9));keyhole.rotation.x=Math.PI/2;keyhole.position.set(.42,1.5,.1);doorGroup.add(keyhole);
+// Lock plate
+const lockPlate=new THREE.Mesh(new G(.12,.18,.04),mat(0x666666,.4,.5));lockPlate.position.set(.42,1.5,.1);doorGroup.add(lockPlate);
+scene.add(doorGroup);
+
+/* ── TOME on floor ── */
+const tomeGroup=new THREE.Group();tomeGroup.position.set(.4,.0,.8);tomeGroup.rotation.y=.3;
+const tomeBody=new THREE.Mesh(new G(.35,.06,.45),mat(0x1a0830,.85));tomeBody.position.y=.03;tomeGroup.add(tomeBody);
+const tomeSpine=new THREE.Mesh(new G(.06,.065,.45),mat(0x2a1040,.85));tomeSpine.position.set(-.148,.03,0);tomeGroup.add(tomeSpine);
+const tomeCover=new THREE.Mesh(new G(.35,.065,.45),mat(0x120520,.9,0,0x4422aa,.06));tomeCover.position.y=.03;tomeGroup.add(tomeCover);
+scene.add(tomeGroup);
+
+/* Wall symbols (canvas texture — actually readable) */
+const symGroup=new THREE.Group();symGroup.position.set(.8,3.8,-3.88);symGroup.visible=false;
+(()=>{
+  // Build canvas with all 3 symbols + label
+  const W=200,H=420;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const ctx=cv.getContext("2d");
+  ctx.clearRect(0,0,W,H);
+  const syms=["✦","☽","⚡"];
+  syms.forEach((s,i)=>{
+    // Glow halo
+    ctx.shadowColor="#aa88ff"; ctx.shadowBlur=18;
+    ctx.font="bold 90px serif"; ctx.fillStyle="#d0b8ff";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(s,W/2,70+i*120);
+  });
+  ctx.shadowBlur=0;
+  ctx.font="italic 26px Georgia,serif"; ctx.fillStyle="rgba(180,160,255,.8)";
+  ctx.fillText("",W/2,385);
+  const tex=new THREE.CanvasTexture(cv);
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(.5,1.05),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+  symGroup.add(plane);
+  
+})();
+scene.add(symGroup);
+
+// Rainbow on back wall (canvas texture with readable "②")
+const rainbowGroup=new THREE.Group();rainbowGroup.position.set(-1.6,2.5,-3.87);rainbowGroup.visible=false;
+(()=>{
+  // 7 bande ROYGBIV — colori vividi e ben distinti
+  const bandColors=[
+    0xff0000, // Rosso
+    0xff6600, // Arancione
+    0xffee00, // Giallo
+    0x00cc00, // Verde
+    0x0044ff, // Blu
+    0x4400cc, // Indaco
+    0x8800cc, // Viola
+  ];
+  const bandH = 0.09;
+  const totalH = bandColors.length * bandH;
+  bandColors.forEach((c,i)=>{
+    const band=new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6, bandH),
+      new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.92,side:THREE.DoubleSide,depthWrite:false})
+    );
+    // Centrato verticalmente, rosso in alto
+    band.position.y = (totalH/2) - bandH/2 - i*bandH;
+    rainbowGroup.add(band);
+  });
+  // Canvas texture con testo
+  const W=256,H=256;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const ctx=cv.getContext("2d");
+  ctx.clearRect(0,0,W,H);
+  ctx.shadowColor="#ffffff"; ctx.shadowBlur=20;
+  ctx.font="bold 120px Georgia,serif"; ctx.fillStyle="rgba(255,255,255,.95)";
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText("",W/2,H/2-10);
+  ctx.shadowBlur=0;
+  ctx.font="italic 24px Georgia,serif"; ctx.fillStyle="rgba(200,220,255,.75)";
+  ctx.fillText("",W/2,H/2+60);
+  const tex=new THREE.CanvasTexture(cv);
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(.75,.75),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+  plane.position.set(0,-.62,.01); rainbowGroup.add(plane);
+})();
+scene.add(rainbowGroup);
+
+/* ════════════════════════════════════
+   INTERACTIVE OBJECTS REGISTRY
+════════════════════════════════════ */
+const interactables=[
+  {id:"door",     name:"🚪 Porta",          objects:[doorPanel,doorFrame,knob,lockPlate,keyhole,...doorGroup.children]},
+  {id:"window", name:"🪟 Finestra", objects:[...window._winGroup.children]},
+  {id:"bookshelf",name:"📚 Libreria",        objects:[bsBody,...bsGroup.children]},
+  {id:"redbook",  name:"📕 Libro Rosso",     objects:[redBook]},
+  {id:"astrobook",name:"📘 Astronomia",      objects:[astroBook]},
+  {id:"fireplace",name:"🔥 Camino",          objects:[fpOuter,fpArch,...fpGroup.children,fireMesh,fireMesh2]},
+  {id:"skull",    name:"💀 Teschio",         objects:[...skullGroup.children]},
+  {id:"candelabro",name:"🕯️ Candelabro",     objects:[...cGroup.children]},
+  {id:"terrarium",name:"🐍 Terrario",        objects:[...terGroup.children,terBody]},
+  {id:"desk",     name:"🪵 Tavolo",          objects:[deskTop,deskBody]},
+  {id:"drawer",   name:"📦 Cassetto",        objects:[drawer,drawerHandle]},
+  {id:"scroll",   name:"📜 Pergamena",       objects:[scroll]},
+  {id:"inkwell",  name:"🖊️ Calamaio",        objects:[inkwell,quill]},
+  {id:"prism",    name:"🔷 Prisma",          objects:[prism]},
+  {id:"painting", name:"🖼️ Dipinto",         objects:[...paintGroup.children]},
+  {id:"cabinet",  name:"🗄️ Armadio",         objects:[...cabGroup.children]},
+  {id:"tome",     name:"📖 Tomo Antico",     objects:[...tomeGroup.children]},
+  {id:"dcandle",  name:"🕯️ Candela scrivania",objects:[...dCandGroup.children]},
+];
+
+// Build mesh→id map
+const meshToId=new Map();
+interactables.forEach(({id,objects})=>objects.forEach(o=>{if(o&&o.isMesh)meshToId.set(o,id);}));
+
+/* ── HITBOX INVISIBILI per oggetti piccoli ──
+   Su mobile i click su mesh piccole falliscono spesso.
+   Aggiungiamo sfere/box trasparenti più grandi come "trigger area".
+*/
+function addHitbox(group, size, offsetX=0, offsetY=0, offsetZ=0, id){
+  const hbGeo = size.isVector3
+    ? new THREE.BoxGeometry(size.x, size.y, size.z)
+    : new THREE.SphereGeometry(size, 6, 4);
+  const hbMat = new THREE.MeshBasicMaterial({visible:false, side:THREE.DoubleSide});
+  const hb = new THREE.Mesh(hbGeo, hbMat);
+  hb.position.set(offsetX, offsetY, offsetZ);
+  group.add(hb);
+  meshToId.set(hb, id);
+  return hb;
+}
+
+// Hitbox candela scrivania (piccola, difficile da toccare)
+addHitbox(dCandGroup, new THREE.Vector3(0.35, 0.45, 0.35), 0, 0.1, 0, "dcandle");
+
+// Hitbox cassetto
+addHitbox(deskGroup, new THREE.Vector3(1.8, 0.4, 0.25), 0, 0.62, 0.35, "drawer");
+
+// Hitbox pergamena
+addHitbox(deskGroup, new THREE.Vector3(0.5, 0.35, 0.35), -0.5, 0.94, 0.1, "scroll");
+
+// Hitbox prisma
+addHitbox(deskGroup, new THREE.Vector3(0.35, 0.45, 0.35), 0.1, 0.96, -0.1, "prism");
+
+// Hitbox terrario — area più grande
+addHitbox(terGroup, new THREE.Vector3(1.3, 0.75, 0.85), 0, 0.3, 0, "terrarium");
+
+// Hitbox tomo sul pavimento
+addHitbox(tomeGroup, new THREE.Vector3(0.55, 0.25, 0.65), 0, 0.04, 0, "tome");
+
+// Hitbox teschio sul camino
+addHitbox(skullGroup, new THREE.Vector3(0.38, 0.38, 0.38), 0, 0, 0, "skull");
+
+// Hitbox candelabro (parete lontana)
+addHitbox(cGroup, new THREE.Vector3(0.65, 0.75, 0.25), 0, 0.1, 0, "candelabro");
+
+// Hitbox dipinto
+addHitbox(paintGroup, new THREE.Vector3(1.2, 1.4, 0.25), 0, 0, 0, "painting");
+
+// Hitbox libro rosso
+if(redBook && redBook.parent){
+  const hbR = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.85, 0.55),
+    new THREE.MeshBasicMaterial({visible:false})
+  );
+  hbR.position.copy(redBook.position);
+  hbR.rotation.copy(redBook.rotation);
+  bsGroup.add(hbR);
+  meshToId.set(hbR, "redbook");
+}
+
+// Hitbox libro astronomia
+if(astroBook && astroBook.parent){
+  const hbA = new THREE.Mesh(
+    new THREE.BoxGeometry(0.38, 0.9, 0.55),
+    new THREE.MeshBasicMaterial({visible:false})
+  );
+  hbA.position.copy(astroBook.position);
+  bsGroup.add(hbA);
+  meshToId.set(hbA, "astrobook");
+}
+
+// Porta: hitbox grande
+addHitbox(doorGroup, new THREE.Vector3(1.5, 3.5, 0.35), 0, 1.7, 0, "door");
+
+// Finestra: hitbox grande
+if(window._winGroup){
+  addHitbox(window._winGroup, new THREE.Vector3(1.1, 1.0, 0.4), 0, 0, 0, "window");
+}
+
+
+/* ════════════════════════════════════
+   RAYCASTING
+════════════════════════════════════ */
+const raycaster=new THREE.Raycaster();
+
+function getAllMeshes(){
+  // Usa direttamente la mappa meshToId che include anche le hitbox invisibili
+  return Array.from(meshToId.keys());
+}
+
+function getIdAtScreen(clientX,clientY){
+  const rect=canvas.getBoundingClientRect();
+  const mx=((clientX-rect.left)/rect.width)*2-1;
+  const my=-((clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(new THREE.Vector2(mx,my),camera);
+  const hits=raycaster.intersectObjects(getAllMeshes(),false);
+  return hits.length>0?(meshToId.get(hits[0].object)||null):null;
+}
+
+function handleHover(e){
+  if(_pdown) return;
+  const id=getIdAtScreen(e.clientX,e.clientY);
+  if(id){
+    const entry=interactables.find(x=>x.id===id);
+    tooltip.textContent=entry?entry.name:"";
+    tooltip.classList.add("show");
+    canvas.style.cursor="pointer";
+  } else {
+    tooltip.classList.remove("show");
+    canvas.style.cursor="grab";
+  }
+}
+// Hover solo su desktop (su touch è inutile e spreca risorse)
+if(!isTouchDevice){
+  canvas.addEventListener("pointermove",handleHover,{passive:true});
+}
+
+function rayCast(clientX,clientY){
+  if(Date.now()<bLockUntil) return;
+  const id=getIdAtScreen(clientX,clientY);
+  if(id){
+    // Mostra tooltip brevemente anche su touch come feedback
+    if(isTouchDevice){
+      const entry=interactables.find(x=>x.id===id);
+      if(entry){ tooltip.textContent=entry.name; tooltip.classList.add("show"); setTimeout(()=>tooltip.classList.remove("show"),1500); }
+    }
+    dispatch(id);
+  }
+}
+
+/* ════════════════════════════════════
+   GAME LOGIC
+════════════════════════════════════ */
+function dispatch(id){
+  switch(id){
+    case"window":    doWindow();    break;
+    case"skull":     doSkull();     break;
+    case"mcandle":   doMCandle();   break;
+    case"dcandle":   doMCandle();   break;
+    case"fireplace": doFireplace(); break;
+    case"candelabro":doCandelabro();break;
+    case"bookshelf": doBookshelf(); break;
+    case"redbook":   doRedBook();   break;
+    case"astrobook": doAstroBook(); break;
+    case"cabinet":   doCabinet();   break;
+    case"drawer":    doDrawer();    break;
+    case"scroll":    doScroll();    break;
+    case"inkwell":   doInkwell();   break;
+    case"prism":     doPrism();     break;
+    case"terrarium": doTerrarium(); break;
+    case"painting":  doPainting();  break;
+    case"tome":      doTome();      break;
+    case"door":      doDoor();      break;
+    case"desk":      showModal("🪵 Tavolo","Un robusto tavolo da studio. Sul piano ci sono una pergamena arrotolata, un calamaio con penna d'oca, e un cassetto chiuso.",""); break;
+  }
+}
+
+function doWindow(){
+
+  S.windowRead = true;
+
+  showModal(
+    "🪟 Finestra",
+    "La luna piena illumina il cielo. Qualcosa nelle stelle attira la vostra attenzione...",
+    ""
+  );
+
+  showWindowImage();
+}
+
+function showWindowImage(){
+
+  // pulisci area contenuto extra della modal
+  mPuzzle.innerHTML = "";
+
+  const container = document.createElement("div");
+  container.style.width = "100%";
+  container.style.height = "clamp(160px, 45vw, 350px)";
+  container.className = "img-container-modal";
+  container.style.borderRadius = "10px";
+  container.style.overflow = "hidden";
+  container.style.display = "flex";
+  container.style.alignItems = "center";
+  container.style.justifyContent = "center";
+  container.style.background = "#000";
+
+  mPuzzle.appendChild(container);
+
+  const img = document.createElement("img");
+  img.src = "window.png";
+  img.style.maxHeight = "100%";
+  img.style.objectFit = "contain";
+  img.style.transition = "transform 0.8s ease";
+
+  container.appendChild(img);
+
+  // leggero zoom cinematografico
+  setTimeout(() => {
+    img.style.transform = "scale(1.1)";
+  }, 100);
+}
+
+function doSkull(){
+  log("Esaminate il teschio sul camino.");
+  showModal("💀 Teschio","Un cranio su un cuscino di velluto.\n\nSul fondo è inciso:\n« Il mago collezionava ciò che gli altri temevano. »\n\nDietro l'orbita sinistra trovate una moneta antica — ma è solo una moneta.","");
+}
+function doMCandle(){
+  if(S.candleTaken){ showModal("🕯️ Candela","L'avete già presa — è nell'inventario.",""); return; }
+  showModal("🕯️ Candela sul Tavolo","Una candela spenta su un portacandela dorato. Volete prenderla?","",{
+    label:"Prendi la candela",
+    onOk:()=>{
+      S.candleTaken=true; renderInv();
+      // Fai scomparire la candela dal tavolo
+      dCandGroup.visible=false;
+      log("Avete preso la candela.");
+      showModal("🕯️ Candela Presa","La candela è nell'inventario.","success");
+    }
+  });
+}
+function doFireplace(){
+  if(S.prismUsed){ showModal("🔥 Camino","Il prisma proietta l'arcobaleno sulla parete.",""); return; }
+  if(S.hasPrism && S.candleLit){ usePrismFire(); return; }
+  if(!S.candleTaken){
+    showModal("🔥 Camino","Il fuoco arde caldo. Nella stanza c'è qualcosa che potreste accendere qui?","warning"); return;
+  }
+  if(S.candleLit){ showModal("🔥 Camino","La vostra candela è già accesa.",""); return; }
+  mTitle.textContent="🔥 Camino"; mText.textContent="Avvicinate la candela al fuoco del camino?"; mBox.className="modal"; mPuzzle.innerHTML=""; mActs.innerHTML="";
+  mActs.appendChild(mkBtn("Accendi la candela",()=>{
+    S.candleLit=true; renderInv();
+    // La candela è in mano - non mostrare fiamme sul gruppo nascosto,
+    // attiva solo la luce che simula la candela tenuta in mano
+    deskCandLight.intensity=1.8;
+    hideModal(); log("Candela accesa!");
+    showModal("🕯️ Candela Accesa","La fiamma prende vita. La candela è accesa nell'inventario.","success");
+  }));
+  mActs.appendChild(mkBtn("Lascia perdere",hideModal,true));
+  mLayer.classList.add("visible"); mLayer.setAttribute("aria-hidden","false"); mActs.querySelector("button").focus();
+}
+function usePrismFire(){
+  mTitle.textContent="🔷 Prisma al Camino"; mText.textContent="Posizionate il prisma davanti alle fiamme?"; mBox.className="modal"; mPuzzle.innerHTML=""; mActs.innerHTML="";
+  mActs.appendChild(mkBtn("Posiziona il prisma",()=>{
+    S.prismUsed=true; S.hasPrism=false; renderInv();
+    prism.visible=false; rainbowGroup.visible=true;
+    hideModal(); log("Il prisma scompone la luce — compare un arcobaleno!");
+    showModal("🌈 Arcobaleno Magico","Il prisma scompone la luce del fuoco in uno spettro colorato.\n\nL'arcobaleno si proietta sulla parete.","success");
+  }));
+  mActs.appendChild(mkBtn("Non ancora",hideModal,true));
+  mLayer.classList.add("visible"); mLayer.setAttribute("aria-hidden","false"); mActs.querySelector("button").focus();
+}
+function doCandelabro(){
+  if(S.candelabro){ showModal("🕯️ Candelabro","Il candelabro è acceso. I simboli sul muro sono visibili.",""); return; }
+  if(!S.candleLit){ showModal("🕯️ Candelabro","Il candelabro è spento. Avete bisogno di qualcosa di acceso.","warning"); return; }
+  S.candelabro=true;
+  cFlames.forEach((f,i)=>{ f.material.opacity= i%2===0?1:.4; });
+  candLight.intensity=2.5;
+  symGroup.visible=true;
+  log("Il candelabro illumina la stanza — tre simboli appaiono sul muro!");
+  showModal("🕯️🕯️🕯️ Candelabro Acceso","Le tre fiamme prendono vita.\n\nLa luce rivela tre simboli incisi sul muro accanto all'armadio:\n\n  ✦   ☽   ⚡\n\nForse servono ad aprire qualcosa...","success");
+}
+function doBookshelf(){
+  log("Esaminate la libreria.");
+  showModal("📚 Libreria","Scaffali pieni di tomi antichi. Alchimia, demonologia, matematica arcana.\n\nIn basso a sinistra, un grosso tomo blu di astronomia.\n\nAl centro della seconda mensola, un libro rosso sporge leggermente — come se qualcuno lo avesse tirato fuori in fretta.","");
+}
+function doRedBook(){
+  if(S.bookRedRead){ showModal("📕 Libro Rosso","L'avete già esaminato. La chiave era dentro — è nell'inventario.",""); return; }
+  S.bookRedRead=true; S.hasRustyKey=true; renderInv();
+  redBook.material.emissiveIntensity=0; redBook.material.color.set(0x442222);
+  log("Nel libro rosso era nascosta una chiave arrugginita!");
+  showModal("📕 Libro Rosso","Il libro non ha pagine — è cavo all'interno.\n\nDentro, avvolta in velluto, una piccola chiave arrugginita.\n\n▶ Chiave arrugginita aggiunta all'inventario.","success");
+}
+function doAstroBook(){
+  log("Sfogliate il tomo di astronomia...");
+  showModal("📘 Astronomia Arcana","Un tomo pesante, rilegato in pelle blu.\n\nIn fondo, una tavola di numeri stellari:\n\n« Orione: XII stelle — Draconis: VII — Lupus: XIIII »\n\nForse solo erudizione?","warning");
+}
+function doCabinet(){
+  if(S.cabinetOpen){ showModal("🗄️ Armadio","L'armadio è aperto. La lente è nel vostro inventario.",""); return; }
+  if(!S.candelabro){ showModal("🔒 Armadio","La serratura ha tre slot per simboli. Non riuscite a distinguere nulla nell'oscurità.\n\nIlluminate la stanza.","warning"); return; }
+  openCabinet();
+}
+function openCabinet(){
+  mTitle.textContent="🔒 Serratura a Simboli";
+  mText.textContent="Inserite i tre simboli nell'ordine corretto.";
+  mBox.className="modal"; mPuzzle.innerHTML=""; mActs.innerHTML="";
+  const CORRECT=["star","moon","bolt"];
+  S.symSeq=[];
+  const syms=[{id:"moon",s:"☽"},{id:"eye",s:"👁"},{id:"cross",s:"✙"},{id:"star",s:"✦"},{id:"spiral",s:"✧"},{id:"bolt",s:"⚡"}];
+  const disp=document.createElement("div"); disp.style.cssText="font-size:1.8rem;letter-spacing:10px;text-align:center;margin:10px 0 4px;min-height:44px;"; disp.textContent="— — —";
+  const row=document.createElement("div"); row.className="symbol-row";
+  const st=stEl();
+  function upd(){ disp.textContent=S.symSeq.map(x=>syms.find(s=>s.id===x)?.s||"?").join("  ")+(S.symSeq.length<3?"  "+"—".repeat(3-S.symSeq.length):""); }
+  syms.forEach(sym=>{
+    const b=document.createElement("button"); b.className="sym-btn"; b.type="button"; b.textContent=sym.s;
+    b.addEventListener("click",()=>{
+      if(S.symSeq.length>=3) return;
+      S.symSeq.push(sym.id); upd();
+      if(S.symSeq.length===3){
+        row.querySelectorAll("button").forEach(b=>b.disabled=true);
+        if(CORRECT.every((v,i)=>v===S.symSeq[i])){
+          st.style.color="var(--success)"; st.textContent="✓ Sequenza corretta!";
+          setTimeout(()=>{
+            S.cabinetOpen=true; S.hasLens=true; renderInv();
+            cabLock.material.color.set(0x44aa44);
+            cabDoorL.rotation.y=-.5; cabDoorR.rotation.y=.5;
+            hideModal(); log("L'armadio si apre — trovate una lente d'ingrandimento!");
+            showModal("🔍 Armadio Aperto","Le ante scattano aprendosi.\n\nSu un cuscino di velluto: una lente d'ingrandimento con montatura di ottone.\n\n▶ Lente aggiunta all'inventario.","success");
+          },800);
+        } else {
+          st.style.color="var(--danger)"; st.textContent="✗ Simboli errati.";
+          setTimeout(()=>{ S.symSeq=[]; row.querySelectorAll("button").forEach(b=>b.disabled=false); upd(); st.textContent=""; },900);
+        }
+      }
+    }); row.appendChild(b);
+  });
+  mPuzzle.appendChild(disp); mPuzzle.appendChild(row); mPuzzle.appendChild(st);
+  mPuzzle.appendChild(hintEl("Alcuni simboli forse li avete già visti..."));
+  addClose(); mLayer.classList.add("visible"); mLayer.setAttribute("aria-hidden","false");
+}
+function doDrawer(){
+  if(S.drawerOpen){ showModal("📦 Cassetto","Il cassetto è già aperto e vuoto.",""); return; }
+  if(!S.hasRustyKey){ showModal("🔒 Cassetto","Il cassetto ha una piccola serratura. Serve una chiave.","warning"); return; }
+  S.drawerOpen=true; S.hasPrism=true; renderInv();
+  drawer.material.color.set(0x5a3018);
+  log("Il cassetto si apre — trovate un prisma e un foglietto!");
+  showModal("📦 Cassetto Aperto","La chiave scatta nella serratura.\n\nDentro:\n• Un prisma di cristallo sfaccettato\n• Un foglietto piegato\n\nIl foglietto:\n« il prisma svela ciò che il fuoco nasconde »\n\n▶ Prisma aggiunto all'inventario.","success");
+}
+function doScroll(){
+  if(S.scrollLens){ showModal("📜 Pergamena","Avete già letto:\n« Il serpente nasconde il primo segreto. Contate gli anelli del corpo, non la testa.»",""); return; }
+  if(!S.hasLens){ S.scrollRead=true; showModal("📜 Pergamena","Inchiostro quasi invisibile, sbiadito. Non riuscite a leggere nulla.\n\nSe aveste una lente...","warning"); return; }
+  S.scrollLens=true;
+  showModal("📜 Pergamena","Con la lente il testo appare nitido:\n\n« Il serpente nasconde il primo segreto.\nContate gli anelli del corpo, non la testa.\nIl numero è là, paziente come lui. »","success");
+}
+function doInkwell(){
+  if(S.hasLens) showModal("🖊️ Calamaio","Sul fondo:\n\n« XI — anno del grande silenzio »\n\n","warning");
+  else showModal("🖊️ Calamaio","Un calamaio quasi asciutto. Sul fondo sembra esserci qualcosa di inciso, ma senza aiuto non riuscite a leggerlo.","");
+}
+function doPrism(){
+  if(S.prismUsed){ showModal("🔷 Prisma","Il prisma è già posizionato al camino. L'arcobaleno si proietta sulla parete.",""); return; }
+  if(!S.candleLit){ showModal("🔷 Prisma","Il foglietto diceva:\n« il prisma svela ciò che il fuoco nasconde »","warning"); return; }
+  usePrismFire();
+}
+
+function doTerrarium(){
+
+  if(!S.hasLens){
+    S.snakeRead = true;
+
+    showModal(
+      "🐍 Terrario",
+      "Un serpente verde si muove lentamente. Sembra importante contare qualcosa, ma senza aiuto visivo è difficile.",
+      ""
+    );
+
+    return;
+  }
+
+  S.snakeLens = true;
+
+  showModal(
+    "🐍 Terrario",
+    "Osserva attentamente il serpente.",
+    "success"
+  );
+
+  showSnakeImageZoom();
+}
+
+function showSnakeImageZoom(){
+
+  mPuzzle.innerHTML = "";
+
+  const container = document.createElement("div");
+  container.style.width = "100%";
+  container.style.height = "clamp(160px, 45vw, 350px)";
+  container.className = "img-container-modal";
+  container.style.borderRadius = "10px";
+  container.style.overflow = "hidden";
+  container.style.display = "flex";
+  container.style.alignItems = "center";
+  container.style.justifyContent = "center";
+  container.style.background = "#0a0f0a";
+
+  mPuzzle.appendChild(container);
+
+  const img = document.createElement("img");
+  img.src = "snake.png"; // <-- tuo file
+
+  /* 🔥 FIX TAGLIO */
+  img.style.maxWidth = "100%";
+  img.style.maxHeight = "100%";
+  img.style.objectFit = "contain"; // QUESTO risolve il problema
+  img.style.transition = "transform 0.8s ease";
+
+  container.appendChild(img);
+
+  /* piccolo zoom leggero (non distruttivo) */
+  setTimeout(() => {
+    img.style.transform = "scale(1.1)";
+  }, 100);
+}
+
+function doPainting(){
+  if(!S.paintingRead) S.paintingRead=true;
+  showModal("🖼️ Dipinto","Un dipinto raffigura un orologio antico.\n\nLe lancette sono ferme.\n\nIscrizione sotto:\n« Tempus fugit »","success");
+}
+function doTome(){
+  if(S.tomeLens){ showModal("📖 Tomo","Con la lente leggete:\n\n« La porta si apre a chi conosce i quattro studi del mago:\ngli anelli sibilanti,\nl'arancione smagliante,\nlo scorrere del tempo,\nla costellazione della luna piena. »",""); return; }
+  if(!S.hasLens){ S.tomeRead=true; showModal("📖 Tomo Antico","Rune e simboli arcani. Nella doppia pagina, il disegno di una serratura a quattro slot, ma il testo è minuscolo. Serve una lente.","warning"); return; }
+  S.tomeLens=true;
+  showModal("📖 Tomo Antico","Con la lente leggete:\n\n« La porta si apre a chi conosce i quattro studi del mago:\ngli anelli sibilanti,\nl'arancione smagliante,\nlo scorrere del tempo,\nla costellazione della luna piena. »","success");
+}
+function doDoor(){
+  if(S.doorOpen) return;
+  const missing=[];
+  if(!S.snakeLens)   missing.push("terrario con lente");
+  if(!S.prismUsed)   missing.push("prisma al camino");
+  if(!S.paintingRead)missing.push("dipinto");
+  if(!S.windowRead)  missing.push("finestra");
+
+  mTitle.textContent="🚪 Serratura della Porta";
+  mText.textContent="Codice a 4 cifre.";
+  mBox.className="modal"; mPuzzle.innerHTML=""; mActs.innerHTML="";
+
+  const row=document.createElement("div"); row.className="code-row";
+  const inputs=[];
+  for(let i=0;i<4;i++){
+    const inp=document.createElement("input"); inp.type="text"; inp.inputMode="numeric"; inp.maxLength=1; inp.placeholder="·";
+    inp.addEventListener("input",()=>{ inp.value=inp.value.replace(/[^0-9]/g,"").slice(-1); if(inp.value&&i<3) inputs[i+1].focus(); });
+    inp.addEventListener("keydown",e=>{ if(e.key==="Backspace"&&!inp.value&&i>0) inputs[i-1].focus(); if(e.key==="Enter") conf.click(); if(e.key==="ArrowRight"&&i<3) inputs[i+1].focus(); if(e.key==="ArrowLeft"&&i>0) inputs[i-1].focus(); });
+    row.appendChild(inp); inputs.push(inp);
+  }
+  const st=stEl();
+  const hint=hintEl(
+    "<b>Cercate nella stanza gli indizi per la combinazione esatta!</b><br>"
+    +("")
+    +("")
+    +("")
+    +("")
+  );
+  const conf=mkBtn("Inserisci codice",()=>{
+    const v=inputs.map(i=>i.value);
+    if(v.some(x=>!x)){ st.style.color="var(--warning)"; st.textContent="Inserite tutte e 4 le cifre."; return; }
+    if(["7","2","3","9"].every((c,i)=>c===v[i])){
+      conf.disabled=true; st.style.color="var(--success)"; st.textContent="✓ Codice corretto!";
+      setTimeout(()=>{
+        S.doorOpen=true; hideModal();
+        // Open door animation
+        doorGroup.children.forEach(c=>{if(c!==doorFrame){c.position.x-=.5;c.material&&(c.material.opacity=.3,c.material.transparent=true);}});
+        setTimeout(()=>showScreen("success"),900);
+      },700);
+    } else {
+      st.style.color="var(--danger)"; st.textContent="✗ Codice errato.";
+      inputs.forEach(i=>{ i.style.borderColor="var(--danger)"; });
+      setTimeout(()=>{ inputs.forEach(i=>{i.value="";i.style.borderColor="";}); inputs[0].focus(); st.textContent=""; },1100);
+    }
+  });
+  mPuzzle.appendChild(row); mPuzzle.appendChild(st); mPuzzle.appendChild(hint);
+  mActs.appendChild(conf); mActs.appendChild(mkBtn("Non ancora",hideModal,true));
+  mLayer.classList.add("visible"); mLayer.setAttribute("aria-hidden","false");
+  setTimeout(()=>inputs[0].focus(),120);
+}
+
+/* ════════════════════════════════════
+   ANIMATION LOOP
+════════════════════════════════════ */
+let t=0;
+function animate(){
+  requestAnimationFrame(animate);
+  t+=.016;
+  // Fire light flicker (only affects light, not geometry)
+  fireLight.intensity=2.5+Math.sin(t*7)*.4+Math.sin(t*13)*.2;
+  fireLight.color.setHSL(.06+Math.sin(t*5)*.01,.9,.55);
+  // Fire mesh subtle opacity shift (contained within arch)
+  fireMat.opacity=.8+Math.sin(t*5)*.1;
+  fireMat2.opacity=.65+Math.sin(t*7)*.1;
+  // Candelabro flame flicker
+  if(S.candelabro){
+    candLight.intensity=2+Math.sin(t*9)*.4;
+  }
+  // Desk candle flicker — la luce flickera solo se accesa (candela in mano o sul tavolo)
+  if(S.candleLit){
+    deskCandLight.intensity=1.5+Math.sin(t*11)*.3;
+    // Se la candela è ancora sul tavolo (non presa), flickera anche la fiamma visiva
+    if(!S.candleTaken){
+      dFlame.material.opacity=0.9+Math.sin(t*13)*.1;
+      dFlameG.material.opacity=0.35+Math.sin(t*9)*.08;
+    }
+  }
+  renderer.render(scene,camera);
+}
+animate();
+
+/* ════════════════════════════════════
+   QUIZ
+════════════════════════════════════ */
+document.getElementById("check-quiz").addEventListener("click",()=>{
+  if(Date.now()<bLockUntil) return;
+  const t=document.querySelector('input[name="team"]:checked');
+  const l=document.querySelector('input[name="level"]:checked');
+  if(!t||!l){ showModal("Attenzione","Selezionate una risposta per entrambe le domande.","warning"); return; }
+  if(l.value!=="livello finale"){ showModal("Codice errato","Non è il codice corretto! Cercate altrove.","error"); return; }
+  showScreen("riddle");
+  setTimeout(()=>resize(),50);
+  showModal("Corretto","Accesso consentito. La stanza del mago vi attende...","success");
+});
+
+/* ════════════════════════════════════
+   VIOLATIONS
+════════════════════════════════════ */
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")trigViolation();});
+window.addEventListener("pagehide",()=>trigViolation());
+window.addEventListener("beforeunload",e=>{trigViolation();e.preventDefault();e.returnValue="";});
+restoreLock();
+})();
+</script>
+</body>
+</html>
